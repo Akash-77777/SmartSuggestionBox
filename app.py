@@ -3,7 +3,7 @@ import sqlite3, datetime, random, string
 from markupsafe import escape
 
 app = Flask(__name__)
-app.secret_key = "SDC-SMART-BOX-2026-PRO"
+app.secret_key = "SDC-DIGITAL-BOX-2026-PRO"
 app.permanent_session_lifetime = datetime.timedelta(days=30)
 DB = "suggestion.db"
 
@@ -21,25 +21,25 @@ init_db()
 CSS = """
 *{box-sizing:border-box;font-family:'Segoe UI',Inter,Arial,sans-serif}
 body{margin:0;min-height:100vh;background:#eef4fb;color:#0f2b46}
-nav{position:sticky;top:0;z-index:9;background:rgba(8,38,71,.96);backdrop-filter:blur(8px);color:#fff;padding:16px 30px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;box-shadow:0 8px 28px #08264744}
-.logo{font-size:26px;font-weight:900;letter-spacing:.3px}.logo span{color:#38bdf8}
+nav{position:sticky;top:0;z-index:9;background:rgba(8,38,71,.96);color:#fff;padding:16px 30px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;box-shadow:0 8px 28px #08264744}
+.logo{font-size:26px;font-weight:900}.logo span{color:#38bdf8}
 .navtag{color:#bae6fd;font-size:14px;font-weight:700}
 .wrap{max-width:1180px;margin:auto;padding:26px 20px}
 .split{display:grid;grid-template-columns:1.15fr .85fr;gap:24px;align-items:stretch;margin-top:14px}
 @media(max-width:820px){.split{grid-template-columns:1fr}.hero h1{font-size:38px!important}}
 .hero{border-radius:26px;padding:46px 40px;color:#fff;background:radial-gradient(circle at 88% 12%,#38bdf866,transparent 38%),radial-gradient(circle at 8% 95%,#22c55e55,transparent 42%),linear-gradient(145deg,#082647,#0f5aa6 62%,#0284c7);box-shadow:0 22px 45px #08264744;display:flex;flex-direction:column;justify-content:center}
 .hero .pill{display:inline-block;background:#ffffff22;border:1px solid #ffffff55;padding:7px 15px;border-radius:20px;font-weight:800;font-size:13px;letter-spacing:1px}
-.hero h1{font-size:52px;line-height:1.08;margin:18px 0 12px}
+.hero h1{font-size:52px;line-height:1.1;margin:18px 0 10px}
+.hero h3{margin:0 0 12px;color:#7dd3fc;font-size:22px;letter-spacing:1px}
 .hero p{font-size:18px;color:#dbeafe;line-height:1.6}
 .feat{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:24px}
 .feat div{background:#ffffff1c;border:1px solid #ffffff33;border-radius:16px;padding:16px}
 .feat b{display:block;font-size:17px;margin-bottom:4px}.feat small{color:#dbeafe}
 .card{background:#fff;padding:30px;border-radius:24px;box-shadow:0 18px 40px #08264722;border:1px solid #dbeafe}
-.card h2{margin:6px 0 8px;font-size:29px}.sub{color:#5b7a94;margin:0 0 16px}
+.card h2{margin:14px 0 8px;font-size:29px}.sub{color:#5b7a94;margin:0 0 16px}
 input,select,textarea,button{width:100%;padding:15px;margin:7px 0;border-radius:12px;border:1.5px solid #bcd7f5;font-size:16px;background:#f8fbff;outline:none}
 input:focus,select:focus,textarea:focus{border-color:#0284c7;box-shadow:0 0 0 4px #0284c722;background:#fff}
 button{background:linear-gradient(135deg,#0f5aa6,#0284c7);color:#fff;border:0;font-weight:900;cursor:pointer;box-shadow:0 10px 22px #0284c744}
-button:hover{transform:translateY(-1px)}
 .green{background:linear-gradient(135deg,#16a34a,#22c55e);box-shadow:0 10px 22px #16a34a44}
 .tabs{display:flex;gap:8px;background:#e8f1fb;padding:6px;border-radius:15px}
 .tabs a{flex:1;text-align:center;padding:13px 4px;border-radius:11px;color:#46617c;text-decoration:none;font-weight:900}
@@ -67,14 +67,14 @@ a{color:#0f5aa6;font-weight:800;text-decoration:none}
 footer{text-align:center;color:#5b7a94;padding:28px}
 """
 
-def page(title, body, hero=False):
+def page(title, body):
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} | Smart Suggestion Box</title><style>{CSS}</style></head><body>
-<nav><div class="logo">📩 Smart <span>Suggestion Box</span></div>
+<title>{title} | Digital Suggestion Box</title><style>{CSS}</style></head><body>
+<nav><div class="logo">📩 Digital <span>Suggestion Box</span></div>
 <div class="navtag">SDC PROJECT &nbsp;•&nbsp; 100% ANONYMOUS &nbsp;•&nbsp; HOD | STAFF | STUDENT</div></nav>
 <div class="wrap">{body}</div>
-<footer>Smart Suggestion Box © 2026 • Designed for Students, Staff and HOD</footer>
+<footer>Digital Suggestion Box © 2026 • Anonymous Student Feedback Portal</footer>
 </body></html>"""
 
 def login_page(role, error=""):
@@ -89,8 +89,9 @@ def login_page(role, error=""):
     err = f'<div class="error">{escape(error)}</div>' if error else ""
     body = f"""<div class="split">
 <div class="hero"><div><span class="pill">🔒 ANONYMOUS FEEDBACK SYSTEM</span>
-<h1>Your Voice.<br>Without Your Name.</h1>
-<p>Students share problems and ideas freely. HOD and Staff review, act and mark them completed, without ever seeing the student name.</p>
+<h1>Digital Suggestion Box</h1>
+<h3>ANONYMOUS STUDENT FEEDBACK PORTAL</h3>
+<p>An online portal where students submit complaints and suggestions anonymously, and the HOD and Staff review, act and mark them completed.</p>
 <div class="feat">
 <div><b>🕵️ Fully Anonymous</b><small>Only a secret code is shown</small></div>
 <div><b>⚡ Live Tracking</b><small>Pending to Completed status</small></div>
@@ -150,16 +151,16 @@ def home():
 <textarea name="text" rows="4" placeholder="Write your problem or suggestion freely..." required></textarea>
 <button class="green">Submit Anonymously 🚀</button></form></div>"""
     h += f"""<div class="panel"><h2>📋 Suggestions Board</h2>
-<form method="get" class="filters">
+<form method="get"><div class="filters">
 <input name="q" placeholder="🔍 Search by code, category or message..." value="{escape(request.args.get('q',''))}">
 <select name="status">{''.join(f'<option {"selected" if status==s else ""}>{s}</option>' for s in ["All","Pending","Completed"])}</select>
 <select name="cat">{''.join(f'<option {"selected" if cat==c else ""}>{c}</option>' for c in cats)}</select>
-</form><button form="" onclick="this.closest('.panel').querySelector('form').submit()">Apply Search & Filter</button>"""
+</div><button>Apply Search & Filter</button></form>"""
     if not rows:
         h += "<p>No suggestions found.</p>"
     for r in rows:
         cls = "done" if r["status"] == "Completed" else ""
-        st = f'<span class="comp">✅ Completed</span>' if r["status"] == "Completed" else '<span class="pend">⏳ Pending</span>'
+        st = '<span class="comp">✅ Completed</span>' if r["status"] == "Completed" else '<span class="pend">⏳ Pending</span>'
         btn = ""
         if session["role"] in ["hod", "staff"] and r["status"] == "Pending":
             btn += f'<br><a href="/done/{r["id"]}">✅ Mark as Completed</a>'
