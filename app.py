@@ -82,9 +82,9 @@ def login_page(role, error=""):
     icons = {"student": "🎓", "hod": "👑", "staff": "🧑‍🏫"}
     tabs = "".join(f'<a class="{"on" if r==role else ""}" href="/login/{r}">{icons[r]} {r.title()}</a>' for r in ["student", "hod", "staff"])
     extra = {
-        "student": '<p>New student? <a href="/register">Create your account →</a></p><p class="sub">Register only once. After that, login directly every time.</p>',
+        "student": '<p>New student? <a href="/register">Create your account →</a></p><p><a href="/forgot">🔑 Forgot Password?</a></p><p class="sub">Register only once. After that, login directly every time.</p>',
         "hod": '<p class="sub">Demo access: <b>hod / hod123</b></p>',
-        "staff": '<p class="sub">Staff accounts are created by the HOD only.</p>'
+        "staff": '<p class="sub">Staff accounts are created by the HOD only.</p><p><a href="/forgot">🔑 Forgot Password?</a></p>'
     }[role]
     err = f'<div class="error">{escape(error)}</div>' if error else ""
     body = f"""<div class="split">
@@ -220,6 +220,35 @@ def register():
 <input type="password" name="password" placeholder="Create Password" required>
 <button class="green">Register and Enter Dashboard →</button></form>
 <p>Already registered? <a href="/login/student">Student Login →</a></p></div>""")
+
+@app.route("/forgot", methods=["GET", "POST"])
+def forgot():
+    if request.method == "POST":
+        username = request.form["username"].strip().lower()
+        name = request.form["name"].strip().lower()
+        newpass = request.form["password"].strip()
+        db = get_db()
+        u = db.execute("SELECT * FROM users WHERE lower(username)=? AND lower(name)=?",
+                       (username, name)).fetchone()
+        if not u:
+            return page("Forgot Password", """<div class="card" style="max-width:560px;margin:30px auto">
+<h2>🔑 Forgot Password</h2>
+<div class="error">Username or Full Name is wrong. Please check and try again.</div>
+<a href="/forgot"><button>Try Again</button></a></div>""")
+        db.execute("UPDATE users SET password=? WHERE id=?", (newpass, u["id"]))
+        db.commit()
+        return page("Forgot Password", """<div class="card" style="max-width:560px;margin:30px auto">
+<h2>✅ Password Changed</h2>
+<div class="notice">Your new password is saved. Now login with your new password.</div><br>
+<a href="/login/student"><button>Go to Student Login →</button></a></div>""")
+    return page("Forgot Password", """<div class="card" style="max-width:560px;margin:30px auto">
+<h2>🔑 Forgot Password</h2>
+<p class="sub">Enter your username and the full name you used while registering.</p>
+<form method="post"><input name="username" placeholder="Your Username" required>
+<input name="name" placeholder="Your Full Name" required>
+<input type="password" name="password" placeholder="Create New Password" required>
+<button class="green">Change My Password →</button></form>
+<p>Remember your password? <a href="/login/student">Student Login →</a></p></div>""")
 
 @app.route("/create_staff", methods=["GET", "POST"])
 def create_staff():
