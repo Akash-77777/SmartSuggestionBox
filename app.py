@@ -1,4 +1,4 @@
-from flask import Flask, request, redirect, session
+from flask import Flask, request, redirect, session, send_from_directory
 import sqlite3, datetime, re
 from markupsafe import escape
 
@@ -8,6 +8,10 @@ app.permanent_session_lifetime = datetime.timedelta(days=30)
 DB = "suggestion.db"
 COLLEGE = "Lingaraj Appa Engineering College, Bidar"
 BRANCHES = {"CS":"CSE","AI":"AIML","EC":"ECE","ME":"Mechanical Engineering","EE":"EEE","CV":"Civil Engineering"}
+
+@app.route("/banner.jpg")
+def banner():
+    return send_from_directory(".", "banner.jpg")
 
 def get_db():
     db = sqlite3.connect(DB)
@@ -43,9 +47,10 @@ def stats():
 CSS = """
 *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
 body{background:#eef2f7;color:#1e293b}
-header{background:linear-gradient(135deg,#0f2a6b,#0e7490);color:#fff;text-align:center;padding:36px 16px}
-.tag{display:inline-block;background:#ffffff2b;padding:6px 14px;border-radius:20px;font-size:13px;letter-spacing:1px}
-header h1{font-size:34px;margin:12px 0 6px}header h2{font-size:20px}header p{opacity:.92;margin-top:8px}
+header{background:linear-gradient(135deg,#dbeafe,#eff6ff);color:#0f2a6b;text-align:center;padding:16px}
+.banner{width:100%;max-width:1050px;height:auto;border-radius:14px;background:#fff;box-shadow:0 8px 25px rgba(15,42,107,.15)}
+header h1{font-size:30px;margin:16px 0 6px}
+header p{color:#334155;margin-top:6px}
 .wrap{max-width:1050px;margin:24px auto;padding:0 14px 30px}
 .card{background:#fff;border-radius:18px;padding:24px;margin-bottom:18px;box-shadow:0 10px 30px rgba(15,42,107,.10)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:18px}
@@ -73,15 +78,18 @@ footer{text-align:center;color:#64748b;padding:20px;font-size:14px}
 
 def page(body):
     s = stats()
+    registered = ""
+    if session.get("role") == "admin":
+        registered = f"<div class='stat'><b>{s['students']}</b><span>Registered Students</span></div>"
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Digital Suggestion Box | {COLLEGE}</title><style>{CSS}</style></head><body>
-<header><span class="tag">OFFICIAL STUDENT FEEDBACK PORTAL</span>
-<h1>Digital Suggestion Box</h1><h2>{COLLEGE}</h2>
+<header>
+<img class="banner" src="/banner.jpg" alt="{COLLEGE}">
+<h1>Digital Suggestion Box</h1>
 <p>Your Voice Matters. Share Your Suggestions for a Better Campus.</p></header>
 <div class="wrap">
-<div class="stats">
-<div class="stat"><b>{s['students']}</b><span>Registered Students</span></div>
+<div class="stats">{registered}
 <div class="stat"><b>{s['total']}</b><span>Total Suggestions</span></div>
 <div class="stat"><b>{s['pending']}</b><span>Pending</span></div>
 <div class="stat"><b>{s['solved']}</b><span>Solved</span></div>
