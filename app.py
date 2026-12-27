@@ -1,277 +1,173 @@
-from flask import Flask, request, redirect, session, send_from_directory
-import sqlite3, datetime, re
-from markupsafe import escape
+from flask import Flask, request, session, redirect, send_from_directory
+import sqlite3, re, os
 
 app = Flask(__name__)
-app.secret_key = "LAEC-DIGITAL-SUGGESTION-BOX-2026"
-app.permanent_session_lifetime = datetime.timedelta(days=30)
-DB = "suggestion.db"
-COLLEGE = "Lingaraj Appa Engineering College, Bidar"
-BRANCHES = {"CS":"CSE","AI":"AIML","EC":"ECE","ME":"Mechanical Engineering","EE":"EEE","CV":"Civil Engineering"}
+app.secret_key = "laec_secret_key_2026"
 
-@app.route("/banner.jpg")
-def banner():
-    return send_from_directory(".", "banner.jpg")
+ADMIN_USER = "Laec"
+ADMIN_PASS = "Laec@123"
+BRANCHES = {"CS": "CSE", "AI": "AIML", "EC": "ECE", "ME": "Mechanical Engineering", "EE": "EEE", "CV": "Civil Engineering"}
 
-def get_db():
-    db = sqlite3.connect(DB)
-    db.row_factory = sqlite3.Row
-    return db
+def db():
+    con = sqlite3.connect("database.db")
+    con.row_factory = sqlite3.Row
+    return con
 
 def init_db():
-    db = get_db()
-    db.execute("""CREATE TABLE IF NOT EXISTS users(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT, usn TEXT UNIQUE, password TEXT, branch TEXT)""")
-    db.execute("""CREATE TABLE IF NOT EXISTS suggestions(
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        usn TEXT, name TEXT, title TEXT, category TEXT, description TEXT,
-        status TEXT DEFAULT 'Pending', reply TEXT DEFAULT '', created_at TEXT)""")
-    db.commit(); db.close()
+    con = db()
+    con.execute("CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, usn TEXT UNIQUE, branch TEXT, password TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS suggestions (id INTEGER PRIMARY KEY AUTOINCREMENT, usn TEXT, name TEXT, branch TEXT, category TEXT, title TEXT, message TEXT, status TEXT DEFAULT 'Pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+    con.commit(); con.close()
 
 init_db()
 
-def valid_usn(usn):
-    return bool(re.match(r"^3LA\d{2}(CS|AI|EC|ME|EE|CV)\d{3}$", usn))
+@app.route("/banner.jpg")
+def banner():
+    return send_from_directory(".", "Laec.png")
 
-def stats():
-    db = get_db()
-    s = {
-        "students": db.execute("SELECT COUNT(*) c FROM users").fetchone()["c"],
-        "total": db.execute("SELECT COUNT(*) c FROM suggestions").fetchone()["c"],
-        "pending": db.execute("SELECT COUNT(*) c FROM suggestions WHERE status='Pending'").fetchone()["c"],
-        "solved": db.execute("SELECT COUNT(*) c FROM suggestions WHERE status='Solved'").fetchone()["c"],
-    }
-    db.close(); return s
-
-CSS = """
-*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
-body{background:#eef2f7;color:#1e293b}
-header{background:linear-gradient(135deg,#dbeafe,#eff6ff);color:#0f2a6b;text-align:center;padding:16px}
-.banner{width:100%;max-width:1050px;height:auto;border-radius:14px;background:#fff;box-shadow:0 8px 25px rgba(15,42,107,.15)}
-header h1{font-size:30px;margin:16px 0 6px}
-header p{color:#334155;margin-top:6px}
-.wrap{max-width:1050px;margin:24px auto;padding:0 14px 30px}
-.card{background:#fff;border-radius:18px;padding:24px;margin-bottom:18px;box-shadow:0 10px 30px rgba(15,42,107,.10)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:18px}
-.stat{background:#fff;border-radius:16px;padding:20px;text-align:center;box-shadow:0 10px 30px rgba(15,42,107,.10)}
-.stat b{font-size:32px;color:#0f2a6b;display:block}.stat span{color:#64748b;font-size:14px}
-label{font-weight:600;font-size:14px;display:block;margin-top:12px}
-input,select,textarea{width:100%;padding:13px;margin-top:6px;border:1px solid #cbd5e1;border-radius:11px;font-size:15px}
-button,.btn{background:#0f2a6b;color:#fff;border:0;padding:13px 20px;border-radius:11px;cursor:pointer;
-font-weight:700;width:100%;margin-top:16px;font-size:15px;display:inline-block;text-align:center;text-decoration:none}
-.green{background:#16a34a}.red{background:#dc2626;width:auto;margin:0}.grey{background:#475569}
-.note{background:#eff6ff;border-left:4px solid #2563eb;padding:12px;border-radius:9px;margin-top:14px;line-height:1.6;font-size:14px}
-.error{background:#fef2f2;border-left:4px solid #dc2626;color:#991b1b;padding:12px;border-radius:9px;margin-top:14px;font-weight:600}
-.success{background:#f0fdf4;border-left:4px solid #16a34a;color:#166534;padding:12px;border-radius:9px;margin-top:14px;font-weight:600}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.sug{border:1px solid #e2e8f0;border-radius:15px;padding:18px;margin-top:14px}
-.meta{color:#64748b;font-size:14px;margin:7px 0}
-.badge{padding:6px 12px;border-radius:20px;color:#fff;font-size:12px;font-weight:700}
-.Pending{background:#f59e0b}.Solved{background:#16a34a}
-.reply{background:#f0fdf4;border-left:4px solid #16a34a;padding:13px;border-radius:9px;margin-top:12px;line-height:1.6}
-.empty{text-align:center;color:#64748b;padding:24px}
-footer{text-align:center;color:#64748b;padding:20px;font-size:14px}
-.tabs{display:flex;gap:10px;margin-bottom:18px}.tabs a{flex:1}
-.tabs .btn{background:#e0eaff;color:#0f2a6b;margin:0}.tabs .btn.active{background:#0f2a6b;color:#fff}
-"""
-
-def page(body):
-    s = stats()
-    registered = ""
-    if session.get("role") == "admin":
-        registered = f"<div class='stat'><b>{s['students']}</b><span>Registered Students</span></div>"
-    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+def page(title, body):
+    return f"""<!DOCTYPE html><html><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Digital Suggestion Box | {COLLEGE}</title><style>{CSS}</style></head><body>
-<header>
-<img class="banner" src="/banner.jpg" alt="{COLLEGE}">
-<h1>Digital Suggestion Box</h1>
-<p>Your Voice Matters. Share Your Suggestions for a Better Campus.</p></header>
-<div class="wrap">
-<div class="stats">{registered}
-<div class="stat"><b>{s['total']}</b><span>Total Suggestions</span></div>
-<div class="stat"><b>{s['pending']}</b><span>Pending</span></div>
-<div class="stat"><b>{s['solved']}</b><span>Solved</span></div>
-</div>{body}</div>
-<footer>Digital Suggestion Box &copy; {COLLEGE}</footer></body></html>"""
-
-def sug_card(s, admin=False):
-    reply = f"<div class='reply'><b>Admin Reply:</b><br>{escape(s['reply'])}</div>" if s["reply"] else ""
-    admin_box = ""
-    if admin:
-        if s["status"] == "Pending":
-            btn = f"<button class='green' formaction='/solve/{s['id']}'>Mark as Solved with Reply</button>"
-        else:
-            btn = (f"<button class='grey' formaction='/unsolve/{s['id']}'>Reopen / Mark as Unsolved</button>"
-                   f"<button class='green' formaction='/solve/{s['id']}'>Update Admin Reply</button>")
-        admin_box = f"""<form method="post"><label>Admin Reply</label>
-        <textarea name="reply" rows="3" placeholder="Explain how this suggestion was solved and what action was taken...">{escape(s['reply'])}</textarea>{btn}</form>"""
-    return f"""<article class="sug"><div class="top"><h4>{escape(s['title'])}</h4>
-    <span class="badge {s['status']}">{s['status']}</span></div>
-    <p class="meta"><b>Category:</b> {escape(s['category'])} | <b>Submitted by:</b> {escape(s['name'])}</p>
-    <p>{escape(s['description'])}</p><p class="meta">{escape(s['created_at'])}</p>{reply}{admin_box}</article>"""
+<title>{title} - LAEC</title>
+<style>
+*{{box-sizing:border-box;font-family:Arial,sans-serif}}
+body{{margin:0;min-height:100vh;background:#eef4fb;position:relative}}
+body::before{{content:"";position:fixed;inset:0;background:url('/banner.jpg') center/cover no-repeat;opacity:.16;z-index:-1}}
+header{{text-align:center;padding:28px 15px 10px}}
+header img{{max-width:520px;width:92%;border-radius:14px;box-shadow:0 4px 18px #0003}}
+h1{{color:#0b3d91;margin:14px 0 4px;font-size:30px}}
+h2{{color:#1565c0;margin:0 0 18px;font-size:21px}}
+.card{{max-width:560px;margin:0 auto 35px;background:#ffffffee;padding:26px;border-radius:16px;box-shadow:0 6px 24px #0002}}
+input,select,textarea{{width:100%;padding:12px;margin:7px 0 14px;border:1px solid #b9c9dd;border-radius:9px;font-size:15px}}
+button,.btn{{display:block;width:100%;padding:13px;background:#0b5ed7;color:#fff;border:0;border-radius:9px;font-size:16px;font-weight:bold;text-align:center;text-decoration:none;cursor:pointer}}
+.btn2{{background:#fff;color:#0b5ed7;border:2px solid #0b5ed7;margin-top:10px}}
+.err{{background:#ffe3e3;color:#a00;padding:11px;border-radius:9px;margin-bottom:12px}}
+.ok{{background:#e2f6e5;color:#176b2a;padding:11px;border-radius:9px;margin-bottom:12px}}
+.stat{{background:#e8f1ff;padding:18px;border-radius:12px;text-align:center;font-size:18px;margin-bottom:16px}}
+.stat b{{font-size:34px;color:#0b3d91;display:block}}
+.item{{background:#f4f8ff;border-left:5px solid #0b5ed7;padding:14px;border-radius:10px;margin:12px 0}}
+small{{color:#555}}
+</style></head><body>
+<header><img src="/banner.jpg" alt="College Banner">
+<h1>Lingaraj Appa Engineering College, Bidar</h1>
+<h2>Digital Suggestion Box</h2></header>
+<div class="card">{body}</div></body></html>"""
 
 @app.route("/")
 def home():
-    if session.get("role") == "admin":
-        return redirect("/admin")
-    if session.get("role") == "student":
-        return redirect("/student")
-    return redirect("/login")
+    if session.get("admin"): return redirect("/admin")
+    if session.get("usn"): return redirect("/student")
+    return page("Home", """<a class="btn" href="/student-login">Student Login</a>
+<a class="btn btn2" href="/register">Student Register</a>
+<a class="btn btn2" href="/admin-login">Admin Login</a>""")
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    error = ""
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    msg = ""
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        usn = request.form.get("usn", "").strip().upper()
-        password = request.form.get("password", "").strip()
-        if not valid_usn(usn):
-            error = "Invalid USN. Only LAEC students are allowed. Example: 3LA25AI001"
-        elif not password:
-            error = "Please enter your password."
+        name = request.form["name"].strip()
+        usn = request.form["usn"].strip().upper()
+        password = request.form["password"]
+        m = re.match(r"^3LA(23|24|25|26)(CS|AI|EC|ME|EE|CV)(\\d{{3}})$", usn)
+        if not m:
+            msg = '<div class="err">Invalid USN. Example: 3LA25AI001, 3LA25CS001, 3LA24CS001</div>'
         else:
-            db = get_db()
-            user = db.execute("SELECT * FROM users WHERE usn=?", (usn,)).fetchone()
-            if user:
-                if user["password"] != password:
-                    error = "Incorrect password. Please try again or contact the Admin."
-                else:
-                    session.permanent = True
-                    session["role"] = "student"; session["usn"] = usn
-                    db.close(); return redirect("/student")
-            elif not name:
-                error = "First-time registration: Please enter your full name."
-            else:
-                db.execute("INSERT INTO users(name,usn,password,branch) VALUES(?,?,?,?)",
-                           (name, usn, password, BRANCHES[usn[5:7]]))
-                db.commit()
-                session.permanent = True
-                session["role"] = "student"; session["usn"] = usn
-                db.close(); return redirect("/student")
-            db.close()
-    err = f"<div class='error'>{escape(error)}</div>" if error else ""
-    return page(f"""
-    <section class="card">
-    <div class="tabs"><a class="btn active" href="/login">Student Login</a>
-    <a class="btn" href="/admin-login">Admin Login</a></div>
-    <h3>Student Login / Registration</h3>{err}
-    <form method="post">
-    <label>Full Name <small>(Required only for first-time registration)</small></label>
-    <input name="name" placeholder="Enter your full name">
-    <label>University Seat Number (USN)</label>
-    <input name="usn" placeholder="Example: 3LA25AI001" style="text-transform:uppercase" required>
-    <label>Password</label>
-    <input name="password" type="password" placeholder="Enter your password" required>
-    <button>Register / Login</button></form>
-    <div class="note"><b>First time?</b> Enter your Name, USN and Password to register.<br>
-    <b>Already registered?</b> Enter only your USN and Password to log in directly.<br>
-    Only students of {COLLEGE} can access this portal.</div>
-    </section>""")
+            branch = BRANCHES[m.group(2)]
+            try:
+                con = db(); con.execute("INSERT INTO students(name,usn,branch,password) VALUES(?,?,?,?)", (name, usn, branch, password)); con.commit(); con.close()
+                return redirect("/student-login")
+            except:
+                msg = '<div class="err">This USN is already registered. Please login.</div>'
+    return page("Register", msg + """<h3>Student Register</h3>
+<form method="post"><label>Full Name</label><input name="name" required>
+<label>USN</label><input name="usn" placeholder="3LA25AI001" required>
+<label>Password</label><input type="password" name="password" required>
+<button>Register</button></form><a class="btn btn2" href="/">Back</a>""")
 
-@app.route("/admin-login", methods=["GET", "POST"])
-def admin_login():
-    error = ""
+@app.route("/student-login", methods=["GET", "POST"])
+def student_login():
+    msg = ""
     if request.method == "POST":
-        if request.form.get("username") == "Laec" and request.form.get("password") == "Laec@123":
-            session.permanent = True; session["role"] = "admin"
-            return redirect("/admin")
-        error = "Invalid admin username or password."
-    err = f"<div class='error'>{escape(error)}</div>" if error else ""
-    return page(f"""
-    <section class="card">
-    <div class="tabs"><a class="btn" href="/login">Student Login</a>
-    <a class="btn active" href="/admin-login">Admin Login</a></div>
-    <h3>Administrator Login</h3>{err}
-    <form method="post"><label>Admin Username</label>
-    <input name="username" placeholder="Enter admin username" required>
-    <label>Admin Password</label>
-    <input name="password" type="password" placeholder="Enter admin password" required>
-    <button>Login as Admin</button></form></section>""")
+        usn = request.form["usn"].strip().upper()
+        con = db(); s = con.execute("SELECT * FROM students WHERE usn=? AND password=?", (usn, request.form["password"])).fetchone(); con.close()
+        if s:
+            session.clear(); session["usn"] = s["usn"]; session["name"] = s["name"]; session["branch"] = s["branch"]
+            return redirect("/student")
+        msg = '<div class="err">Invalid USN or password.</div>'
+    return page("Student Login", msg + """<h3>Student Login</h3>
+<form method="post"><label>USN</label><input name="usn" placeholder="3LA25AI001" required>
+<label>Password</label><input type="password" name="password" required>
+<button>Login</button></form>
+<a class="btn btn2" href="/forgot-password">Forgot Password</a>
+<a class="btn btn2" href="/register">New Student? Register</a>""")
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot():
+    msg = ""
+    if request.method == "POST":
+        usn = request.form["usn"].strip().upper()
+        con = db(); cur = con.execute("UPDATE students SET password=? WHERE usn=?", (request.form["password"], usn)); con.commit(); con.close()
+        msg = '<div class="ok">Password updated. Please login.</div>' if cur.rowcount else '<div class="err">USN not found.</div>'
+    return page("Forgot Password", msg + """<h3>Forgot Password</h3>
+<form method="post"><label>USN</label><input name="usn" required>
+<label>New Password</label><input type="password" name="password" required>
+<button>Reset Password</button></form><a class="btn btn2" href="/student-login">Back to Login</a>""")
 
 @app.route("/student", methods=["GET", "POST"])
 def student():
-    if session.get("role") != "student":
-        return redirect("/login")
-    db = get_db()
-    user = db.execute("SELECT * FROM users WHERE usn=?", (session["usn"],)).fetchone()
-    message = ""
+    if not session.get("usn"): return redirect("/student-login")
+    msg = ""
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        category = request.form.get("category", "Other")
-        description = request.form.get("description", "").strip()
-        anonymous = request.form.get("anonymous")
-        if title and description:
-            shown_name = "Anonymous Student" if anonymous else f"{user['name']} ({user['branch']})"
-            db.execute("""INSERT INTO suggestions(usn,name,title,category,description,created_at)
-                          VALUES(?,?,?,?,?,?)""",
-                       (user["usn"], shown_name, title, category, description,
-                        datetime.datetime.now().strftime("%d-%m-%Y %I:%M %p")))
-            db.commit()
-            message = "<div class='success'>Your suggestion has been submitted successfully.</div>"
-        else:
-            message = "<div class='error'>Please enter the suggestion title and details.</div>"
-    mine = db.execute("SELECT * FROM suggestions WHERE usn=? ORDER BY id DESC",
-                      (session["usn"],)).fetchall()
-    db.close()
-    cards = "".join(sug_card(s) for s in mine) or "<p class='empty'>You have not submitted any suggestion yet.</p>"
-    return page(f"""
-    <section class="card"><div class="top"><h3>Welcome, {escape(user['name'])}</h3>
-    <a class="btn red" href="/logout">Logout</a></div>{message}
-    <h3 style="margin-top:22px">Submit Your Suggestion</h3>
-    <form method="post"><label>Suggestion Title</label>
-    <input name="title" placeholder="Enter a short title for your suggestion" required>
-    <label>Category</label><select name="category">
-    <option>Academics</option><option>Classroom</option><option>Laboratory</option>
-    <option>Library</option><option>Hostel</option><option>Canteen</option>
-    <option>Transport</option><option>Campus Cleanliness</option>
-    <option>Sports</option><option>Other</option></select>
-    <label>Detailed Suggestion</label>
-    <textarea name="description" rows="5" placeholder="Describe your suggestion clearly..." required></textarea>
-    <label><input type="checkbox" name="anonymous" style="width:auto"> Submit Anonymously</label>
-    <button class="green">Submit Suggestion</button></form></section>
-    <section class="card"><h3>My Suggestions</h3>{cards}</section>""")
+        con = db(); con.execute("INSERT INTO suggestions(usn,name,branch,category,title,message) VALUES(?,?,?,?,?,?)",
+            (session["usn"], session["name"], session["branch"], request.form["category"], request.form["title"], request.form["message"]))
+        con.commit(); con.close(); msg = '<div class="ok">Suggestion submitted successfully.</div>'
+    con = db(); rows = con.execute("SELECT * FROM suggestions WHERE usn=? ORDER BY id DESC", (session["usn"],)).fetchall(); con.close()
+    items = "".join(f'<div class="item"><b>{r["title"]}</b> ({r["status"]})<br>{r["message"]}<br><small>{r["category"]} | {r["created_at"]}</small></div>' for r in rows)
+    return page("Student", msg + f"""<h3>Welcome, {session['name']}</h3>
+<p><b>USN:</b> {session['usn']} &nbsp; <b>Branch:</b> {session['branch']}</p>
+<form method="post"><label>Category</label>
+<select name="category"><option>Academic</option><option>Infrastructure</option><option>Library</option><option>Hostel</option><option>Canteen</option><option>Transport</option><option>Other</option></select>
+<label>Title</label><input name="title" required>
+<label>Your Suggestion</label><textarea name="message" rows="5" required></textarea>
+<button>Submit Suggestion</button></form>
+<h3>My Suggestions</h3>{items or '<p>No suggestions yet.</p>'}
+<a class="btn btn2" href="/logout">Logout</a>""")
+
+@app.route("/admin-login", methods=["GET", "POST"])
+def admin_login():
+    msg = ""
+    if request.method == "POST":
+        if request.form["username"] == ADMIN_USER and request.form["password"] == ADMIN_PASS:
+            session.clear(); session["admin"] = True; return redirect("/admin")
+        msg = '<div class="err">Invalid admin username or password.</div>'
+    return page("Admin Login", msg + """<h3>Admin Login</h3>
+<form method="post"><label>Username</label><input name="username" required>
+<label>Password</label><input type="password" name="password" required>
+<button>Login</button></form><a class="btn btn2" href="/">Back</a>""")
 
 @app.route("/admin")
 def admin():
-    if session.get("role") != "admin":
-        return redirect("/admin-login")
-    db = get_db()
-    all_sugs = db.execute("SELECT * FROM suggestions ORDER BY id DESC").fetchall()
-    db.close()
-    cards = "".join(sug_card(s, True) for s in all_sugs) or "<p class='empty'>No suggestions have been submitted yet.</p>"
-    return page(f"""
-    <section class="card"><div class="top"><h3>Admin Dashboard</h3>
-    <a class="btn red" href="/logout">Logout</a></div>
-    <div class="note">Total Registered Students: <b>{stats()['students']}</b><br>
-    For student privacy, only the total number of registered students is displayed.</div></section>
-    <section class="card"><h3>All Student Suggestions</h3>{cards}</section>""")
+    if not session.get("admin"): return redirect("/admin-login")
+    con = db()
+    total_students = con.execute("SELECT COUNT(*) c FROM students").fetchone()["c"]
+    total_suggestions = con.execute("SELECT COUNT(*) c FROM suggestions").fetchone()["c"]
+    rows = con.execute("SELECT * FROM suggestions ORDER BY id DESC").fetchall(); con.close()
+    items = "".join(f'<div class="item"><b>{r["title"]}</b> ({r["status"]})<br>{r["message"]}<br><small>{r["name"]} | {r["usn"]} | {r["branch"]} | {r["category"]} | {r["created_at"]}</small><br><a href="/admin/status/{r["id"]}/Reviewed">Mark Reviewed</a> | <a href="/admin/status/{r["id"]}/Resolved">Mark Resolved</a></div>' for r in rows)
+    return page("Admin", f"""<h3>Admin Dashboard</h3>
+<div class="stat">Registered Students<b>{total_students}</b></div>
+<div class="stat">Total Suggestions<b>{total_suggestions}</b></div>
+<h3>All Suggestions</h3>{items or '<p>No suggestions yet.</p>'}
+<a class="btn btn2" href="/logout">Logout</a>""")
 
-@app.route("/solve/<int:sid>", methods=["POST"])
-def solve(sid):
-    if session.get("role") != "admin":
-        return redirect("/admin-login")
-    reply = request.form.get("reply", "").strip()
-    if reply:
-        db = get_db()
-        db.execute("UPDATE suggestions SET status='Solved', reply=? WHERE id=?", (reply, sid))
-        db.commit(); db.close()
-    return redirect("/admin")
-
-@app.route("/unsolve/<int:sid>", methods=["POST"])
-def unsolve(sid):
-    if session.get("role") != "admin":
-        return redirect("/admin-login")
-    db = get_db()
-    db.execute("UPDATE suggestions SET status='Pending' WHERE id=?", (sid,))
-    db.commit(); db.close()
+@app.route("/admin/status/<int:sid>/<status>")
+def status(sid, status):
+    if not session.get("admin"): return redirect("/admin-login")
+    con = db(); con.execute("UPDATE suggestions SET status=? WHERE id=?", (status, sid)); con.commit(); con.close()
     return redirect("/admin")
 
 @app.route("/logout")
 def logout():
-    session.clear()
-    return redirect("/login")
+    session.clear(); return redirect("/")
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
